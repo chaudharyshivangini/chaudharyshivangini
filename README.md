@@ -4,7 +4,7 @@
 
 I engineer high-throughput distributed ML platforms and first-principles LLM serving systems focused on turning raw GPU FLOPs and memory bandwidth into **SLO-compliant Goodput (`$/1M tokens`)** without silent output degradation.
 
-**Production Scale (`TikTok US Data Security`):** Lead ML & Data Platform Engineer owning multi-cloud AI/data infrastructure across **4 clouds (`AWS / GCP / Azure / OCI`)** — architecting **peak `20M QPS` distributed telemetry/event ingestion** & **`4.5 TB/day` normalized data pipelines** (`500M+` daily sub-second Apache Kafka events), governing **`12+` production models** (MLflow registry, canary/blue-green gates, rollback), sustaining **`99.9%` SLO observability**, and establishing org-wide CI/CD & reliability standards adopted by **`60+` engineers**.
+**Background:** 8+ years engineering multi-cloud distributed ML/data platforms (`AWS / GCP / Azure / OCI`), high-throughput streaming pipelines, model lifecycle governance (`MLflow`, canary/blue-green rollouts), and `99.9%` SLO observability. All repositories below are **independent open-source personal engineering projects**.
 
 ---
 
@@ -43,7 +43,7 @@ Production-pattern prefix-aware L7 router engineered to maximize multi-replica K
 
 ### 3. [`inference-drift-guard`](https://github.com/chaudharyshivangini/inference-drift-guard) — *Continuous Inference Drift Proxy & CI Quality Gate*
 Full-stack self-serving drift engine catching silent output regressions across checkpoint swaps, quantization shifts (`BF16 → FP8/AWQ/GPTQ`), and serving upgrades:
-- **Control Plane & Proxy:** OpenAI-compatible reverse proxy supporting `vLLM`, `SGLang`, `TensorRT-LLM`, `TGI`, and `LiteLLM`, backed by a FastAPI + SQLite API, React + TypeScript observability dashboard, and **`59/59` passing tests**.
+- **Control Plane & Proxy:** OpenAI-compatible reverse proxy (`+0.4 ms` P50 / `2.3 ms` P99 overhead at `1,420+ req/s` under `10%` watching) supporting `vLLM`, `SGLang`, `TensorRT-LLM`, `TGI`, and `LiteLLM`, backed by a FastAPI + SQLite API, React + TypeScript observability dashboard, Docker Compose, and **`77/77` passing tests**.
 - **Detection & CI Gating:** **Adaptive Tune-In sampling (`10% → 100%`)** triggered by ArgoCD/Kubernetes/CI config webhooks or upstream `system_fingerprint` shifts; **EMA Drift Velocity & Acceleration Detector** (smoothed 1st/2nd differences + Z-score attribution) + **H3 Bayesian HMM** separating `config_attributed_drift` vs. `silent_upstream_drift`; multi-signal semantic, JSON Schema, tool-call, and LLM-as-a-Judge evaluators with automated **`--fail-on-drift`** CI gates.
 
 ---
