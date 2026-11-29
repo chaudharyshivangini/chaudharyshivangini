@@ -1,38 +1,71 @@
 # Shivangini Chaudhary
 
-**ML Systems & GPU Inference Engineer** — LLM serving optimization, GPU roofline profiling (`MBU`/`MFU`), quantization (`FP8`/`NVFP4`), KV-cache-aware distributed routing, CUDA Graphs, and serving unit economics (`$/1M Goodput`).
+### **Staff ML Systems & Inference Infrastructure Engineer**
+
+I engineer high-throughput distributed ML platforms and first-principles LLM serving systems focused on turning raw GPU FLOPs and memory bandwidth into **SLO-compliant Goodput (`$/1M tokens`)** without silent output degradation.
+
+**Production Scale (`TikTok US Data Security`):** Lead ML & Data Platform Engineer owning multi-cloud AI/data infrastructure across **4 clouds (`AWS / GCP / Azure / OCI`)** — architecting **peak `20M QPS` distributed telemetry/event ingestion** & **`4.5 TB/day` normalized data pipelines** (`500M+` daily sub-second Apache Kafka events), governing **`12+` production models** (MLflow registry, canary/blue-green gates, rollback), sustaining **`99.9%` SLO observability**, and establishing org-wide CI/CD & reliability standards adopted by **`60+` engineers**.
 
 ---
 
-### Featured Systems Repositories
+## Flagship Inference Systems Portfolio (3-Pillar Architecture)
 
-#### 1. [`vllm-blackwell-inference-bench`](https://github.com/chaudharyshivangini/vllm-blackwell-inference-bench) — *Serving Engine, Roofline & Quantization*
-Production-oriented end-to-end **vLLM** benchmarking, roofline profiling, and controlled single-variable optimization suite validated on live hardware across **4 NVIDIA GPU generations** — **96 GB RTX PRO 6000 Blackwell (`SM120`)**, **A100-SXM4-80GB (`SM80`)**, **L4 24 GB (`SM89`)**, and **T4 16 GB (`SM75`)** — including bimodal `sharegpt_bursty` traces, multi-trial 95% bootstrap CIs, open-loop Poisson Little's Law validation, and ready-to-run **Lab 3** (`NVFP4` vs. `FP8`/`BF16` `lm-eval` Pareto + `torch.profiler` kernel breakdown).
-- **Technical Report:** [Empirical Roofline & Serving Economics Across 4 NVIDIA GPU Generations](https://github.com/chaudharyshivangini/vllm-blackwell-inference-bench/blob/main/docs/TECHNICAL_REPORT_4_GPU_GENERATIONS.md)
-- **Hardware Ledger:** [5 Verified Live-GPU Runs & Post-Mortems](https://github.com/chaudharyshivangini/vllm-blackwell-inference-bench/blob/main/benchmarks/README.md)
+```text
+  [ Client Traffic ]
+          │
+          ▼
+  ┌─────────────────────────────────────────────────────────────────────┐
+  │ 1. kv-aware-llm-router       │ Distributed Prefix-Aware Control     │
+  │    SHA-256 Prefix Affinity   │ Plane, KV-Pressure Overflow Shedding │
+  └───────────────┬──────────────┴──────────────────────────────────────┘
+                  ▼
+  ┌─────────────────────────────────────────────────────────────────────┐
+  │ 2. vllm-blackwell-inference-bench │ 5 Live Runs Across 4 NVIDIA GPU │
+  │    Roofline · FP8 · CUDA Graphs   │ Generations (SM120/80/89/75)    │
+  └───────────────┬───────────────────┴─────────────────────────────────┘
+                  ▼
+  ┌─────────────────────────────────────────────────────────────────────┐
+  │ 3. inference-drift-guard     │ OpenAI-Compatible Reverse Proxy,     │
+  │    Adaptive Tune-In + HMM    │ EMA Velocity/Acceleration & CI Gate  │
+  └─────────────────────────────────────────────────────────────────────┘
+```
 
-#### 2. [`kv-aware-llm-router`](https://github.com/chaudharyshivangini/kv-aware-llm-router) — *Distributed Serving Control Plane*
-OpenAI-compatible async SSE inference router for multi-replica **vLLM** clusters combining **16-token chained SHA-256 prefix fingerprinting**, bounded LRU+TTL multi-replica affinity tracking, sub-second Prometheus `vllm:*` KV-cache/queue scraping, optimistic anti-herding reservations, **hard KV-pressure overflow shedding**, and 3-state circuit-breaking failover.
-- **Controlled 4-Worker PagedAttention Cluster Benchmarks (Open-Loop Poisson):**
-  - *Multi-Tenant Shared-Prefix RAG:* Cut median TTFT **`8.7×`** (`184.7 → 21.3 ms`) and lifted APC hit rate & SLO Goodput **`+55.0 pts`** (`32.5% → 87.5%`) vs. `round_robin`.
-  - *80% Hot-Tenant Burst Skew:* Eliminated naive `prefix_hash`'s KV preemption storm (`165 → 1` preemptions, **`-99.4%`**), cut p99 TTFT **`85×`** (`22.3 s → 262.8 ms`), and delivered the highest SLO Goodput (**`86.0%`** vs. `10.0%` `prefix_hash` / `78.0%` `round_robin`).
+### 1. [`vllm-blackwell-inference-bench`](https://github.com/chaudharyshivangini/vllm-blackwell-inference-bench) — *Serving Engine, Roofline & Unit Economics*
+Empirically validated across **5 live hardware runs on 4 NVIDIA GPU generations** (**Blackwell 96 GB `SM120`**, **A100-SXM4-80GB `SM80`**, **L4 24 GB `SM89`**, **T4 16 GB `SM75`**) — zero simulated data:
+- **Blackwell 96 GB (`Qwen2.5-32B`, Run 005):** Native FP8 weights + FP8 KV-cache rescued 32B SLO Goodput from **`0% → 100%`** (`47.3 → 25.2 ms` TPOT, **`+84.5%`** to `1,650 tok/s`, **`4.4×`** lower KV usage, **`86.5% MBU`**); **CUDA Graph replay** added **`+9.0%` throughput / `-8.3%` serving cost** over `--enforce-eager`; open-loop Poisson arrival testing validated **Little's Law (`L = λW`)** at **`15.5` predicted vs. `15.2` observed** across `332` requests (`λ = 10 req/s`, `82 ms` TTFT p99).
+- **Blackwell 96 GB (`Qwen2.5-14B`, Run 004):** Surged `balanced_chat` **`+81.9%`** to **`7,221.7 tok/s`** (`85.6% MBU`, `100%` SLO, `4.9×` lower `$/1M` goodput); cured **`99.8% → 52.7%`** KV-cache preemption thrashing (`+226.2%` / `3.26×` tok/s, `0` preemptions); achieved **`15.0×` RAG throughput** (`+1,403%`, `45.6×` faster TTFT, `36.0×` lower KV via `97.6%` APC + FP8) and cut streaming stalls (**ITL p99**) by **`-59.5%`** via Chunked Prefill.
+- **Cross-GPU Economics & Root-Cause Debugging (Runs 001–003):** Proved **FP8 L4 (`$0.19/1M` goodput tok)** beats **BF16 A100 (`$0.25/1M`)** by **`24%`** on SLO unit cost; diagnosed & eliminated a **`262.6s` FlashInfer JIT cold-start stall** (`FLASH_ATTN` fix); backed by 4-layer E2E quantization correctness gates & a published **[4-Generation Empirical Technical Report](https://github.com/chaudharyshivangini/vllm-blackwell-inference-bench/blob/main/docs/TECHNICAL_REPORT_4_GPU_GENERATIONS.md)**.
+
+### 2. [`kv-aware-llm-router`](https://github.com/chaudharyshivangini/kv-aware-llm-router) — *Distributed Serving Control Plane*
+Production-pattern prefix-aware L7 router engineered to maximize multi-replica KV-cache reuse while preventing hot-replica preemption collapse:
+- **Core Mechanisms:** 16-token chained SHA-256 prefix fingerprinting, bounded `LRU + TTL` multi-replica affinity index, sub-second vLLM Prometheus telemetry scraping, hard KV-pressure overflow shedding, and a 3-state circuit breaker.
+- **Controlled 4-Worker PagedAttention HTTP Simulator Benchmarks** *(transparently measured on an interactive 4-worker HTTP simulator, not live multi-node GPUs)*: **`8.7×` faster median TTFT** & **`+55.0 pts` Goodput** on multi-tenant RAG workloads; **`-99.4%` KV preemptions (`165 → 1`)** & **`85×` faster p99 TTFT** under 80% hot-tenant skew.
+
+### 3. [`inference-drift-guard`](https://github.com/chaudharyshivangini/inference-drift-guard) — *Continuous Inference Drift Proxy & CI Quality Gate*
+Full-stack self-serving drift engine catching silent output regressions across checkpoint swaps, quantization shifts (`BF16 → FP8/AWQ/GPTQ`), and serving upgrades:
+- **Control Plane & Proxy:** OpenAI-compatible reverse proxy supporting `vLLM`, `SGLang`, `TensorRT-LLM`, `TGI`, and `LiteLLM`, backed by a FastAPI + SQLite API, React + TypeScript observability dashboard, and **`59/59` passing tests**.
+- **Detection & CI Gating:** **Adaptive Tune-In sampling (`10% → 100%`)** triggered by ArgoCD/Kubernetes/CI config webhooks or upstream `system_fingerprint` shifts; **EMA Drift Velocity & Acceleration Detector** (smoothed 1st/2nd differences + Z-score attribution) + **H3 Bayesian HMM** separating `config_attributed_drift` vs. `silent_upstream_drift`; multi-signal semantic, JSON Schema, tool-call, and LLM-as-a-Judge evaluators with automated **`--fail-on-drift`** CI gates.
 
 ---
 
-### Selected Live-Hardware Results (`vLLM 0.34` · `PyTorch 2.14` · `CUDA 13.0`)
+## Selected Live-Hardware Results (`vllm-blackwell-inference-bench`)
 
-| Hardware (`Arch`) | Model | Optimization / Study | Measured Outcome |
-| --- | --- | --- | --- |
-| **RTX PRO 6000 Blackwell 96 GB** (`SM120`) | `Qwen2.5-32B` | `BF16` → `FP8 Eager` → `FP8 CUDA Graphs` + Open-Loop Poisson | **`0% → 100%` SLO Goodput** (`47.3 → 25.2 ms` TPOT, **86.5% MBU**), **`+84.5%`** tok/s, **`+9.0%`** pure CUDA Graphs gain (`-8.3%` cost), exact **Little's Law** (`15.5` pred vs `15.2` obs over 332 reqs) |
-| **RTX PRO 6000 Blackwell 96 GB** (`SM120`) | `Qwen2.5-14B` | `BF16` → `Chunked Prefill` → `APC` → `FP8 Weights+KV` (`C=1..128`) | **`7,221.7 tok/s`** (`+81.9%`, 100% SLO), rescued **`99.8%` KV thrashing → `52.7%`** (`+226.2%` tok/s), **`15.0×` RAG speedup** (`45.6×` TTFT, `36.0×` KV reduction), **`-59.5%` ITL p99** |
-| **NVIDIA L4 24 GB** (`SM89`) | `Qwen2.5-3B` | `BF16` → `FP8 Weights+KV` (`C=1..24`) | **`1,154.9 tok/s`** (`+51.2%`, **80.0% MBU**), **`$0.19 / 1M Goodput`** — **24% cheaper** than BF16 A100 under identical latency SLOs |
-| **A100-SXM4-80GB** (`SM80`) | `Qwen2.5-7B` | `BF16` Concurrency Roofline (`C=1..32`) | **`2,458.4 tok/s`** (**`25.4×`** batch scaling, **73.2% MBU**); isolated & eliminated `262.6s` FlashInfer JIT cold-start tax |
-| **Tesla T4 16 GB** (`SM75`) | `Qwen2.5-3B` | `Chunked Prefill` + Copy-on-Write `APC` (`C=1..16`) | **`23.9×` faster TTFT**, **`+675.4%` RAG tok/s**, **`10.7×` KV reduction** (`97.7%` APC hit rate), **`-52.3%` ITL p99** |
+| Run | NVIDIA GPU Architecture | Model | Optimization Studied | Measured Headline Result | Roofline & Systems Validation | Report |
+| :---: | :--- | :--- | :--- | :--- | :--- | :---: |
+| **005** | **RTX PRO 6000 Blackwell 96 GB** (`SM120`) | `Qwen2.5-32B` | `BF16` → `FP8 Eager` → `FP8 CUDA Graphs` + Open-Loop Poisson | **`+84.5%` tok/s (`1,650 tok/s`)** · **`0% → 100%` SLO Goodput** · **`+9.0%` CUDA Graphs** | **`86.5% MBU`** (`47.3→25.2 ms` TPOT); `4.4×` less KV; **Little's Law `15.5` pred vs `15.2` obs** (`λ=10 req/s`, `82 ms` TTFT p99) | [Run 005](https://github.com/chaudharyshivangini/vllm-blackwell-inference-bench/blob/main/benchmarks/runs/2026-11-29_g4_blackwell_96gb_32b_cudagraphs_poisson.md) |
+| **004** | **RTX PRO 6000 Blackwell 96 GB** (`SM120`) | `Qwen2.5-14B` | `BF16` → `Chunked Prefill` → `APC` → `FP8 Weights+KV` (`C=1..128`) | **`7,221.7 tok/s`** (`+81.9%`, `100%` SLO) · **`15.0×` RAG (`+1,403%`)** | **`85.6% MBU`**; cured **`99.8% → 52.7%`** KV thrashing (`+226.2%` tok/s, `0` preemptions); `45.6×` TTFT & `36.0×` less KV; `-59.5%` ITL p99 | [Run 004](https://github.com/chaudharyshivangini/vllm-blackwell-inference-bench/blob/main/benchmarks/runs/2026-11-29_g4_blackwell_96gb_14b_roofline.md) |
+| **003** | **Tesla T4 16 GB** (`SM75`) | `Qwen2.5-3B` | `FP16` → `Chunked Prefill` → `APC` (`C=1..16`) | **`23.9×` faster TTFT** (`32.2s→1.35s`) · **`+675.4%` RAG tok/s** | **`97.7%` APC hit rate** (`10.7×` less KV via Copy-on-Write); Chunked Prefill cut **ITL p99 `-52.3%`** (`2.55s→1.22s`) | [Run 003](https://github.com/chaudharyshivangini/vllm-blackwell-inference-bench/blob/main/benchmarks/runs/2026-11-29_t4_16gb_prefix_caching_chunked_prefill.md) |
+| **002** | **NVIDIA L4 24 GB** (`SM89`) | `Qwen2.5-3B` | `BF16` → `FP8 Weights+KV` (`C=1..24`) | **`1,154.9 tok/s`** (`+51.2%`) · **`$0.19 / 1M Goodput`** | **`80.0% MBU`** (`25.8→16.6 ms` TPOT); halved KV peak (`0.9%→0.4%`); **`24%` cheaper/1M tok than A100 BF16** under SLO | [Run 002](https://github.com/chaudharyshivangini/vllm-blackwell-inference-bench/blob/main/benchmarks/runs/2026-11-28_l4_24gb_fp8_ablation.md) |
+| **001** | **A100-SXM4-80GB** (`SM80`) | `Qwen2.5-7B` | `BF16` Baseline Concurrency Sweep (`C=1..32`) | **`2,458.4 tok/s`** (`25.4×` scaling, **`$0.25 / 1M`**) | **`73.2% MBU`** (`10.2 ms` C=1 TPOT), `12.0%` MFU (`C=32`); diagnosed & eliminated **`262.6s` FlashInfer JIT cold-start stall** | [Run 001](https://github.com/chaudharyshivangini/vllm-blackwell-inference-bench/blob/main/benchmarks/runs/2026-11-28_a100_sxm4_80gb_baseline.md) |
 
 ---
 
-### Core Technical Focus
+## Core Technical Focus
 
-- **Inference Engines & Distributed Serving:** `vLLM`, PagedAttention, Continuous Batching, Chunked Prefill, Automatic Prefix Caching, KV-Aware Routing, CUDA Graphs
-- **Hardware & Performance Engineering:** Roofline Analysis (`MBU`/`MFU`, Critical Batch Size $B^*$), Quantization (`FP8_E4M3`, `NVFP4`), Queueing Theory (Open-Loop Poisson, Little's Law $L = \lambda W$)
-- **Tooling & Verification:** Python (`FastAPI`, `asyncio`, `httpx`, `pytest`), PyTorch, CUDA / Triton, Prometheus Telemetry, Automated E2E Quality & SLO Gates
+- **Inference & GPU Serving:** `vLLM`, PagedAttention, FP8 Weights & KV-Cache, CUDA Graphs, Automatic Prefix Caching (APC), Chunked Prefill, KV-Aware Routing, Attention Backend Selection & Cold-Start Profiling
+- **Performance & Reliability:** Roofline Analysis (`MBU / MFU` & critical batch size $B^*$), Open-Loop Poisson Queueing / Little's Law ($L = \lambda W$), SLO Goodput Economics (`$/1M` tokens), EMA Drift Velocity/Acceleration & Bayesian HMM Drift Attribution, Prometheus, Grafana, Datadog, `99.9%` SLOs
+- **Distributed Infra & Languages:** Python (`asyncio`, `FastAPI`, `PyTorch`), SQL, Bash, TypeScript/React · Kubernetes (`EKS / GKE / AKS / OCI`), Docker, Apache Kafka, Airflow, MLflow, Weights & Biases, Terraform, Helm, ArgoCD
+
+---
+
+**[LinkedIn](https://linkedin.com/in/shivangini-chaudhary)** · **[4-Generation Technical Report](https://github.com/chaudharyshivangini/vllm-blackwell-inference-bench/blob/main/docs/TECHNICAL_REPORT_4_GPU_GENERATIONS.md)** · **[Live Hardware Benchmark Ledger](https://github.com/chaudharyshivangini/vllm-blackwell-inference-bench/blob/main/benchmarks/README.md)**
