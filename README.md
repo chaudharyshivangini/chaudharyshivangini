@@ -8,7 +8,7 @@ I engineer high-throughput distributed ML platforms and first-principles LLM ser
 
 ---
 
-## Flagship Inference Systems Portfolio (3-Pillar Architecture)
+## Flagship Inference Systems Portfolio (4-Pillar Full-Stack Architecture)
 
 ```text
   [ Client Traffic ]
@@ -25,7 +25,12 @@ I engineer high-throughput distributed ML platforms and first-principles LLM ser
   └───────────────┬───────────────────┴─────────────────────────────────┘
                   ▼
   ┌─────────────────────────────────────────────────────────────────────┐
-  │ 3. inference-drift-guard     │ OpenAI-Compatible Reverse Proxy,     │
+  │ 3. triton-llm-kernels        │ Fused OpenAI Triton GPU Kernels      │
+  │    RMSNorm · RoPE · Softmax  │ SwiGLU · 2.04x Analytical HBM Saving │
+  └───────────────┬──────────────┴──────────────────────────────────────┘
+                  ▼
+  ┌─────────────────────────────────────────────────────────────────────┐
+  │ 4. inference-drift-guard     │ OpenAI-Compatible Reverse Proxy,     │
   │    Adaptive Tune-In + HMM    │ EMA Velocity/Acceleration & CI Gate  │
   └─────────────────────────────────────────────────────────────────────┘
 ```
@@ -41,7 +46,12 @@ Production-pattern prefix-aware L7 router engineered to maximize multi-replica K
 - **Core Mechanisms:** 16-token chained SHA-256 prefix fingerprinting, bounded `LRU + TTL` multi-replica affinity index, sub-second vLLM Prometheus telemetry scraping, hard KV-pressure overflow shedding, and a 3-state circuit breaker.
 - **Controlled 4-Worker PagedAttention HTTP Simulator Benchmarks** *(transparently measured on an interactive 4-worker HTTP simulator, not live multi-node GPUs)*: **`8.7×` faster median TTFT** & **`+55.0 pts` Goodput** on multi-tenant RAG workloads; **`-99.4%` KV preemptions (`165 → 1`)** & **`85×` faster p99 TTFT** under 80% hot-tenant skew.
 
-### 3. [`inference-drift-guard`](https://github.com/chaudharyshivangini/inference-drift-guard) — *Continuous Inference Drift Proxy & CI Quality Gate*
+### 3. [`triton-llm-kernels`](https://github.com/chaudharyshivangini/triton-llm-kernels) — *Custom GPU Kernels & Kernel Fusion (OpenAI Triton)*
+Fused **OpenAI Triton** kernels eliminating memory-bandwidth HBM round-trips across the Transformer glue ops between cuBLAS/CUTLASS GEMMs:
+- **4 Production Kernels:** **Fused Residual-Add + RMSNorm**, **Single-Launch GQA NeoX RoPE (`Q+K`)**, **Tiled Online Safe Softmax** (FlashAttention `(m_i, l_i)` recurrence + causal upper-triangle skip), and **Autotuned Fused SwiGLU (`SiLU · Up`)** — all with `tl.int64` indexing, boundary masking, and FP32 accumulation.
+- **First-Principles Roofline & Verification:** Exact analytical HBM traffic engine (`1,003.0 MB → 491.3 MB`, **`2.04×`** combined HBM reduction on `Qwen2.5-32B` BF16), `38` CPU + CUDA numerical parity tests (`20` CPU passing + `18` CUDA Triton parity tests), and a 1-click GPU `do_bench` notebook (`PyTorch Eager` vs. `torch.compile` vs. `Triton`).
+
+### 4. [`inference-drift-guard`](https://github.com/chaudharyshivangini/inference-drift-guard) — *Continuous Inference Drift Proxy & CI Quality Gate*
 Full-stack self-serving drift engine catching silent output regressions across checkpoint swaps, quantization shifts (`BF16 → FP8/AWQ/GPTQ`), and serving upgrades:
 - **Control Plane & Proxy:** OpenAI-compatible reverse proxy (`+0.4 ms` P50 / `2.3 ms` P99 overhead at `1,420+ req/s` under `10%` watching) supporting `vLLM`, `SGLang`, `TensorRT-LLM`, `TGI`, and `LiteLLM`, backed by a FastAPI + SQLite API, React + TypeScript observability dashboard, Docker Compose, and **`77/77` passing tests**.
 - **Detection & CI Gating:** **Adaptive Tune-In sampling (`10% → 100%`)** triggered by ArgoCD/Kubernetes/CI config webhooks or upstream `system_fingerprint` shifts; **EMA Drift Velocity & Acceleration Detector** (smoothed 1st/2nd differences + Z-score attribution) + **H3 Bayesian HMM** separating `config_attributed_drift` vs. `silent_upstream_drift`; multi-signal semantic, JSON Schema, tool-call, and LLM-as-a-Judge evaluators with automated **`--fail-on-drift`** CI gates.
@@ -62,7 +72,7 @@ Full-stack self-serving drift engine catching silent output regressions across c
 
 ## Core Technical Focus
 
-- **Inference & GPU Serving:** `vLLM`, PagedAttention, FP8 Weights & KV-Cache, CUDA Graphs, Automatic Prefix Caching (APC), Chunked Prefill, KV-Aware Routing, Attention Backend Selection & Cold-Start Profiling
+- **Inference & GPU Serving:** `vLLM`, OpenAI Triton Kernel Fusion (`RMSNorm`, `GQA RoPE`, `Online Softmax`, `SwiGLU`), PagedAttention, FP8 Weights & KV-Cache, CUDA Graphs, Automatic Prefix Caching (APC), Chunked Prefill, KV-Aware Routing, Attention Backend Selection & Cold-Start Profiling
 - **Performance & Reliability:** Roofline Analysis (`MBU / MFU` & critical batch size $B^*$), Open-Loop Poisson Queueing / Little's Law ($L = \lambda W$), SLO Goodput Economics (`$/1M` tokens), EMA Drift Velocity/Acceleration & Bayesian HMM Drift Attribution, Prometheus, Grafana, Datadog, `99.9%` SLOs
 - **Distributed Infra & Languages:** Python (`asyncio`, `FastAPI`, `PyTorch`), SQL, Bash, TypeScript/React · Kubernetes (`EKS / GKE / AKS / OCI`), Docker, Apache Kafka, Airflow, MLflow, Weights & Biases, Terraform, Helm, ArgoCD
 
